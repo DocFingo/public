@@ -1,52 +1,375 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta http-equiv="refresh" content="10" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Hello, Fusionists!</title>
-  <style>
-    body {
-      font-family: -apple-system, "Segoe UI", system-ui, sans-serif;
-      display: -webkit-box;
-      display: -webkit-flex;
-      display: -ms-flexbox;
-      display: flex;
-      -webkit-box-orient: vertical;
-      -webkit-box-direction: normal;
-      -webkit-flex-direction: column;
-      -ms-flex-direction: column;
-      flex-direction: column;
-      -webkit-box-align: center;
-      -webkit-align-items: center;
-      -ms-flex-align: center;
-      align-items: center;
-      -webkit-box-pack: center;
-      -webkit-justify-content: center;
-      -ms-flex-pack: center;
-      justify-content: center;
-      min-height: 100vh;
-      margin: 0;
-      background: #f7f8fa;
-      color: #1f2328;
-      text-align: center;
-    }
-    h1 { font-size: 2.5rem; margin-bottom: 0.25rem; text-align: center; }
-    p  { color: #57606a; font-size: 1rem; text-align: center; }
-    .badge {
-      margin-top: 2rem;
-      padding: 0.4rem 0.9rem;
-      background: #3b82d4;
-      color: #fff;
-      border-radius: 999px;
-      font-size: 0.85rem;
-    }
-  </style>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="mobile-web-app-capable" content="yes" />
+<title>Tetris</title>
+<style>
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    background: #05050d; overflow: hidden;
+    touch-action: none;
+    -webkit-user-select: none; -moz-user-select: none; user-select: none;
+    -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  #xmas { position: fixed; left: 0; top: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; overflow: hidden; }
+  .xitem {
+    position: absolute; line-height: 1; display: block;
+    animation: xbob ease-in-out infinite alternate, xsway ease-in-out infinite alternate;
+  }
+  @keyframes xbob  { from { transform: translateY(-4px); } to { transform: translateY(4px); } }
+  @keyframes xsway { from { transform: rotate(-6deg); } to { transform: rotate(6deg); } }
+
+  #game {
+    position: fixed; top: 0; z-index: 5;
+    border-left: 1px solid #333; border-right: 1px solid #333; border-top: 1px solid #333;
+    box-sizing: content-box; touch-action: none;
+  }
+  #dropzone {
+    position: fixed; z-index: 10; box-sizing: border-box;
+    border: 2px dashed rgba(128,128,128,0.50); border-radius: 12px;
+    display: flex; align-items: center; justify-content: center;
+    color: rgba(128,128,128,0.50); pointer-events: none;
+  }
+  #bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 12; display: flex; align-items: flex-start; pointer-events: none; }
+  .btn {
+    box-sizing: border-box; pointer-events: auto; flex: none;
+    border: 2.5px dashed rgba(200,200,200,0.75); border-radius: 14px;
+    color: rgba(220,220,220,0.85); background: rgba(10,10,25,0.6);
+    display: flex; align-items: center; justify-content: center;
+    touch-action: none;
+  }
+  .btn:active, .btn.on { background: rgba(255,255,255,0.07); }
+  #overlay {
+    position: fixed; z-index: 15; pointer-events: none; box-sizing: border-box;
+    background: rgba(0,0,0,0.58); display: none; flex-direction: column;
+    align-items: center; justify-content: center; text-align: center; color: #e0e0ff;
+  }
+  #overlay h1 { margin: 0 0 .4em; font-size: 1.5rem; letter-spacing: .1em; }
+  #overlay p  { margin: 0; font-size: .82rem; color: #aaa; }
+</style>
 </head>
 <body>
-  <h1>Hello &#x269B;&#xFE0E;-ists!</h1>
-  <p>Wait for this page to change.</p>
-  <span class="badge">GitHub Pages · public</span>
-  <p style="color:#57606a;font-size:0.8rem;margin-top:3rem;">Last loaded: <script>document.write(new Date().toLocaleTimeString())</script></p>
+<div id="xmas"></div>
+<canvas id="game"></canvas>
+<div id="dropzone">&#x21E9;</div>
+<div id="overlay"><h1></h1><p></p></div>
+<div id="bar">
+  <div class="btn" id="bl">&#x21E6;</div>
+  <div class="btn" id="br">&#x21BB;</div>
+  <div class="btn" id="bn">&#x21E8;</div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var COLS = 10, ROWS = 20, BTN_ROWS = 4, DROP_ROWS = 4;
+  var $ = function (id) { return document.getElementById(id); };
+  var cv = $('game'), ctx = cv.getContext('2d');
+  var overlay = $('overlay'), dz = $('dropzone'), bar = $('bar');
+  var B = 20;
+
+  var SHAPES = {
+    I: [[0,0,0,0],[1,1,1,1],[0,0,0,0],[0,0,0,0]],
+    O: [[1,1],[1,1]],
+    T: [[0,1,0],[1,1,1],[0,0,0]],
+    S: [[0,1,1],[1,1,0],[0,0,0]],
+    Z: [[1,1,0],[0,1,1],[0,0,0]],
+    J: [[1,0,0],[1,1,1],[0,0,0]],
+    L: [[0,0,1],[1,1,1],[0,0,0]]
+  };
+  var COLORS = { I:'#27d3e6', O:'#f2d024', T:'#b04ee0', S:'#3ccf5a', Z:'#e8403c', J:'#3c6ee8', L:'#f08a24' };
+  var NAMES = Object.keys(SHAPES);
+
+  var grid, cur, bag, score, lines, level, over, paused, dropTimer, lastT;
+
+  function newBag() {
+    var a = NAMES.slice(), i, j, t;
+    for (i = a.length - 1; i > 0; i--) { j = Math.floor(Math.random() * (i + 1)); t = a[i]; a[i] = a[j]; a[j] = t; }
+    return a;
+  }
+  function spawn() {
+    if (!bag || !bag.length) bag = newBag();
+    var n = bag.pop(), m = SHAPES[n].map(function (r) { return r.slice(); });
+    cur = { n: n, m: m, x: Math.floor((COLS - m.length) / 2), y: 0 };
+    if (collide(cur.m, cur.x, cur.y)) { over = true; showOverlay('GAME OVER', 'Tap to restart'); }
+  }
+  function reset() {
+    grid = [];
+    for (var r = 0; r < ROWS; r++) grid.push(new Array(COLS).fill(null));
+    bag = null; score = 0; lines = 0; level = 1; over = false; paused = false; dropTimer = 0;
+    overlay.style.display = 'none';
+    spawn();
+  }
+  function collide(m, px, py) {
+    for (var r = 0; r < m.length; r++) for (var c = 0; c < m[r].length; c++) {
+      if (!m[r][c]) continue;
+      var x = px + c, y = py + r;
+      if (x < 0 || x >= COLS || y >= ROWS) return true;
+      if (y >= 0 && grid[y][x]) return true;
+    }
+    return false;
+  }
+  function rotCW(m) {
+    var n = m.length, o = [], r, c;
+    for (r = 0; r < n; r++) { o.push([]); for (c = 0; c < n; c++) o[r][c] = m[n - 1 - c][r]; }
+    return o;
+  }
+  function move(dx) {
+    if (over || paused) return;
+    if (!collide(cur.m, cur.x + dx, cur.y)) cur.x += dx;
+  }
+  function rotate() {
+    if (over || paused) return;
+    var m = rotCW(cur.m), k = [0, -1, 1, -2, 2];
+    for (var i = 0; i < k.length; i++) {
+      if (!collide(m, cur.x + k[i], cur.y)) { cur.m = m; cur.x += k[i]; return; }
+    }
+  }
+  function lock() {
+    for (var r = 0; r < cur.m.length; r++) for (var c = 0; c < cur.m[r].length; c++) {
+      if (cur.m[r][c] && cur.y + r >= 0) grid[cur.y + r][cur.x + c] = cur.n;
+    }
+    var cleared = 0;
+    for (var y = ROWS - 1; y >= 0; y--) {
+      if (grid[y].every(function (v) { return v; })) {
+        grid.splice(y, 1); grid.unshift(new Array(COLS).fill(null)); cleared++; y++;
+      }
+    }
+    if (cleared) {
+      score += [0, 100, 300, 500, 800][cleared] * level;
+      lines += cleared; level = 1 + Math.floor(lines / 10);
+    }
+    spawn();
+  }
+  function softDrop() {
+    if (over || paused) return;
+    if (!collide(cur.m, cur.x, cur.y + 1)) { cur.y++; score += 1; } else lock();
+    dropTimer = 0;
+  }
+  function hardDrop() {
+    if (over || paused) return;
+    while (!collide(cur.m, cur.x, cur.y + 1)) { cur.y++; score += 2; }
+    lock(); dropTimer = 0;
+  }
+  function ghostY() {
+    var y = cur.y;
+    while (!collide(cur.m, cur.x, y + 1)) y++;
+    return y;
+  }
+  function togglePause() {
+    if (over) return;
+    paused = !paused;
+    if (paused) showOverlay('PAUSED', 'Tap to resume'); else overlay.style.display = 'none';
+  }
+  function showOverlay(h, p) {
+    overlay.firstChild.textContent = h;
+    overlay.lastChild.textContent = p;
+    overlay.style.display = 'flex';
+  }
+
+  /* ---------- drawing ---------- */
+  function cell(x, y, color, alpha) {
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = color;
+    ctx.fillRect(x * B + 1, y * B + 1, B - 2, B - 2);
+    ctx.fillStyle = 'rgba(255,255,255,0.15)';
+    ctx.fillRect(x * B + 1, y * B + 1, B - 2, Math.max(2, B * 0.18));
+    ctx.globalAlpha = 1;
+  }
+  function draw() {
+    var W = COLS * B, H = ROWS * B, x, y, r, c;
+    ctx.fillStyle = '#0d0d1a'; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = 'rgba(255,255,255,0.03)';
+    for (x = 0; x <= COLS; x++) ctx.fillRect(x * B, 0, 1, H);
+    for (y = 0; y <= ROWS; y++) ctx.fillRect(0, y * B, W, 1);
+    ctx.fillStyle = 'rgba(160,160,220,0.18)';
+    var tw = B * 0.22, th = B * 0.35;
+    for (y = 0; y < ROWS; y++) {
+      ctx.fillRect(0, y * B + (B - th) / 2, tw, th);
+      ctx.fillRect(W - tw, y * B + (B - th) / 2, tw, th);
+    }
+    if (!paused && !over) {
+      ctx.fillStyle = 'rgba(200,200,200,0.25)';
+      ctx.font = 'bold ' + Math.round(B * 16 * 0.127) + 'px sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('II', W / 2, B * 8.5);
+    }
+    for (y = 0; y < ROWS; y++) for (x = 0; x < COLS; x++) if (grid[y][x]) cell(x, y, COLORS[grid[y][x]], 1);
+    if (!over) {
+      var gy = ghostY();
+      for (r = 0; r < cur.m.length; r++) for (c = 0; c < cur.m[r].length; c++) {
+        if (cur.m[r][c] && gy + r >= 0) cell(cur.x + c, gy + r, COLORS[cur.n], 0.18);
+      }
+      for (r = 0; r < cur.m.length; r++) for (c = 0; c < cur.m[r].length; c++) {
+        if (cur.m[r][c] && cur.y + r >= 0) cell(cur.x + c, cur.y + r, COLORS[cur.n], 1);
+      }
+    }
+    ctx.fillStyle = 'rgba(210,210,210,0.65)';
+    ctx.font = 'bold ' + Math.max(10, Math.round(B * 0.55)) + 'px sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('SCORE  ' + score, W / 2, B * 0.5);
+  }
+
+  function frame(t) {
+    if (lastT === undefined) lastT = t;
+    var dt = t - lastT; lastT = t;
+    if (!over && !paused) {
+      dropTimer += dt;
+      if (dropTimer >= Math.max(90, 800 - (level - 1) * 70)) softDropGravity();
+    }
+    draw();
+    requestAnimationFrame(frame);
+  }
+  function softDropGravity() {
+    if (!collide(cur.m, cur.x, cur.y + 1)) cur.y++; else lock();
+    dropTimer = 0;
+  }
+
+  /* ---------- layout ---------- */
+  var xSeed = 0;
+  function rnd() { xSeed = (xSeed * 1664525 + 1013904223) % 4294967296; return xSeed / 4294967296; }
+
+  function layout() {
+    var vw = window.innerWidth, vh = window.innerHeight;
+    B = Math.max(8, Math.floor(vh / (ROWS + BTN_ROWS)));
+    var cw = COLS * B, ch = ROWS * B, left = Math.floor((vw - cw) / 2);
+    cv.width = cw; cv.height = ch;
+    cv.style.left = (left - 1) + 'px';
+    var side = 4 * B, gap = Math.floor((vw - 3 * side) / 4);
+
+    bar.style.height = side + 'px';
+    var btns = bar.children, i;
+    var fs = Math.round(side * 0.5 * 1.33), pb = Math.round(fs * 0.5);
+    for (i = 0; i < 3; i++) {
+      var b = btns[i];
+      b.style.width = b.style.height = side + 'px';
+      b.style.marginLeft = gap + 'px';
+      b.style.fontSize = fs + 'px';
+      b.style.paddingTop = '0'; b.style.paddingBottom = pb + 'px';
+    }
+    var adj = Math.round(fs * 0.08);
+    btns[1].style.paddingTop = adj + 'px';
+    btns[1].style.paddingBottom = (pb - adj) + 'px';
+
+    dz.style.left = gap + 'px'; dz.style.right = gap + 'px';
+    dz.style.top = (ROWS - DROP_ROWS) * B + 1 + 'px';
+    dz.style.height = DROP_ROWS * B + 'px';
+    dz.style.fontSize = Math.round(DROP_ROWS * B * 0.55) + 'px';
+
+    overlay.style.left = left + 'px'; overlay.style.top = '1px';
+    overlay.style.width = cw + 'px'; overlay.style.height = ch + 'px';
+
+    buildXmas(left, vw - left - cw, vh);
+  }
+
+  /* ---------- Christmas decoration (outside the playfield) ---------- */
+  var ICONS = [
+    '\uD83C\uDF84', // 🎄
+    '\uD83C\uDF32', // 🌲
+    '\uD83C\uDF81', // 🎁
+    '\u2B50',       // ⭐
+    '\u2744',       // ❄
+    '\u2745',       // ❅
+    '\u26C4',       // ⛄
+    '\uD83D\uDD14', // 🔔
+    '\uD83E\uDD8C', // 🦌
+    '\uD83C\uDF6B', // 🍫 chocolate (sub for bauble)
+    '\uD83C\uDFE0'  // 🏠 cosy home
+  ];
+  // Colour tints layered over the icons via mix-blend-mode isn't possible in pure CSS,
+  // so we assign warm xmas-palette colours to each span for the text-based snowflakes.
+  var XMAS_COLORS = ['#ff4444', '#ffcc00', '#33cc55', '#88ddff', '#ff99bb', '#ffaa33', '#ccffcc'];
+
+  function buildXmas(leftW, rightW, vh) {
+    var host = $('xmas'), vw = window.innerWidth;
+    host.innerHTML = '';
+    xSeed = 42;
+    [[0, leftW], [vw - rightW, rightW]].forEach(function (s) {
+      var x0 = s[0], w = s[1];
+      if (w < 6) return;
+      var maxSz = Math.min(28, Math.max(10, w * 0.88));
+      var minSz = Math.min(maxSz, 11);
+      var n = Math.round(vh * w / (maxSz * maxSz * 4.5));
+      for (var i = 0; i < n; i++) {
+        var sz = minSz + rnd() * (maxSz - minSz);
+        var icon = ICONS[Math.floor(rnd() * ICONS.length)];
+        var el = document.createElement('span');
+        el.className = 'xitem';
+        el.textContent = icon;
+        el.style.fontSize = sz + 'px';
+        el.style.left = (x0 + rnd() * Math.max(0, w - sz)) + 'px';
+        el.style.top  = (rnd() * (vh - sz)) + 'px';
+        el.style.opacity = (0.45 + rnd() * 0.50).toFixed(2);
+        // For plain text glyphs (snowflakes, stars) apply a colour; emoji keep their own colour
+        var isText = (icon === '\u2744' || icon === '\u2745' || icon === '\u2B50' || icon === '\u2606');
+        if (isText) el.style.color = XMAS_COLORS[Math.floor(rnd() * XMAS_COLORS.length)];
+        // Stagger animation phases so items don't all move in sync
+        var bobDur  = (2.5 + rnd() * 3).toFixed(1) + 's';
+        var swayDur = (3   + rnd() * 4).toFixed(1) + 's';
+        var bobDel  = '-' + (rnd() * 5).toFixed(1) + 's';
+        var swayDel = '-' + (rnd() * 6).toFixed(1) + 's';
+        el.style.animationName     = 'xbob, xsway';
+        el.style.animationDuration = bobDur + ', ' + swayDur;
+        el.style.animationDelay    = bobDel + ', ' + swayDel;
+        el.style.animationTimingFunction = 'ease-in-out, ease-in-out';
+        el.style.animationIterationCount = 'infinite, infinite';
+        el.style.animationDirection      = 'alternate, alternate';
+        host.appendChild(el);
+      }
+    });
+  }
+
+  /* ---------- input ---------- */
+  function holdRepeat(el, fn, delay, rate) {
+    var t1 = null, t2 = null;
+    function stop() { clearTimeout(t1); clearInterval(t2); t1 = t2 = null; el.classList.remove('on'); }
+    el.addEventListener('pointerdown', function (e) {
+      e.preventDefault(); stop(); el.classList.add('on'); fn();
+      t1 = setTimeout(function () { t2 = setInterval(fn, rate); }, delay);
+    });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (ev) { el.addEventListener(ev, stop); });
+  }
+  holdRepeat($('bl'), function () { move(-1); }, 200, 120);
+  holdRepeat($('br'), rotate, 200, 120);
+  holdRepeat($('bn'), function () { move(1); }, 200, 120);
+
+  var dropT1 = null, dropT2 = null;
+  function stopDropHold() { clearTimeout(dropT1); clearInterval(dropT2); dropT1 = dropT2 = null; }
+  cv.addEventListener('pointerdown', function (e) {
+    e.preventDefault();
+    if (over) { reset(); return; }
+    var y = e.clientY - cv.getBoundingClientRect().top;
+    if (y >= (ROWS - DROP_ROWS) * B) {
+      if (paused) return;
+      stopDropHold(); softDrop();
+      dropT1 = setTimeout(function () { dropT2 = setInterval(softDrop, 100); }, 500);
+    } else togglePause();
+  });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (ev) { cv.addEventListener(ev, stopDropHold); });
+
+  document.addEventListener('keydown', function (e) {
+    var k = e.key;
+    if (k === 'ArrowLeft') move(-1);
+    else if (k === 'ArrowRight') move(1);
+    else if (k === 'ArrowUp' || k === 'x' || k === 'X' || k === 'z' || k === 'Z') rotate();
+    else if (k === 'ArrowDown') softDrop();
+    else if (k === ' ') hardDrop();
+    else if (k === 'p' || k === 'P') togglePause();
+    else if (over && (k === 'Enter')) reset();
+    else return;
+    e.preventDefault();
+  });
+  document.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  window.addEventListener('resize', layout);
+
+  reset();
+  layout();
+  requestAnimationFrame(frame);
+})();
+</script>
 </body>
 </html>
