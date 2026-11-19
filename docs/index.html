@@ -1,52 +1,919 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta http-equiv="refresh" content="10" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Hello, Fusionists!</title>
-  <style>
-    body {
-      font-family: -apple-system, "Segoe UI", system-ui, sans-serif;
-      display: -webkit-box;
-      display: -webkit-flex;
-      display: -ms-flexbox;
-      display: flex;
-      -webkit-box-orient: vertical;
-      -webkit-box-direction: normal;
-      -webkit-flex-direction: column;
-      -ms-flex-direction: column;
-      flex-direction: column;
-      -webkit-box-align: center;
-      -webkit-align-items: center;
-      -ms-flex-align: center;
-      align-items: center;
-      -webkit-box-pack: center;
-      -webkit-justify-content: center;
-      -ms-flex-pack: center;
-      justify-content: center;
-      min-height: 100vh;
-      margin: 0;
-      background: #f7f8fa;
-      color: #1f2328;
-      text-align: center;
-    }
-    h1 { font-size: 2.5rem; margin-bottom: 0.25rem; text-align: center; }
-    p  { color: #57606a; font-size: 1rem; text-align: center; }
-    .badge {
-      margin-top: 2rem;
-      padding: 0.4rem 0.9rem;
-      background: #3b82d4;
-      color: #fff;
-      border-radius: 999px;
-      font-size: 0.85rem;
-    }
-  </style>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="mobile-web-app-capable" content="yes" />
+<title>Tetris - Swedish Winter Edition</title>
+<style>
+  *, *::before, *::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+  html, body {
+    width: 100%;
+    height: 100%;
+    background: #080e1a;
+    overflow: hidden;
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+
+  /* Decorative side panels */
+  #decor-left, #decor-right {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    z-index: 1;
+    pointer-events: none;
+  }
+  #decor-left  { left: 0; }
+  #decor-right { right: 0; }
+
+  canvas {
+    position: fixed;
+    top: 0;
+    z-index: 5;
+    display: block;
+    border-top:   1px solid #333344;
+    border-left:  1px solid #333344;
+    border-right: 1px solid #333344;
+  }
+
+  /* Drop zone overlay (sits above canvas, pointer-events none) */
+  #dropzone {
+    position: fixed;
+    z-index: 6;
+    pointer-events: none;
+    border: 2px dashed rgba(128,128,128,0.50);
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: rgba(128,128,128,0.50);
+    user-select: none;
+  }
+
+  #btnbar {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 2.5px dashed rgba(200,200,200,0.75);
+    border-radius: 14px;
+    color: rgba(220,220,220,0.85);
+    background: rgba(15, 23, 42, 0.4);
+    cursor: pointer;
+    touch-action: none;
+    flex-shrink: 0;
+    -webkit-user-select: none;
+    user-select: none;
+    transition: background 0.1s;
+  }
+  .btn:active, .btn.active {
+    background: rgba(255,255,255,0.12);
+  }
+
+  #overlay {
+    position: fixed;
+    z-index: 15;
+    pointer-events: none;
+    background: rgba(0,0,0,0.62);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.6rem;
+  }
+  #overlay h2 {
+    font-size: 1.6rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    color: #f0f4ff;
+    text-shadow: 0 2px 8px rgba(0,0,0,0.6);
+  }
+  #overlay p {
+    font-size: 0.88rem;
+    color: #cbd5e1;
+  }
+</style>
 </head>
 <body>
-  <h1>Hello &#x269B;&#xFE0E;-ists!</h1>
-  <p>Wait for this page to change.</p>
-  <span class="badge">GitHub Pages · public</span>
-  <p style="color:#57606a;font-size:0.8rem;margin-top:3rem;">Last loaded: <script>document.write(new Date().toLocaleTimeString())</script></p>
+
+<!-- Side decorations (snowy clouds, Dala horses, Swedish flags) -->
+<svg id="decor-left"  xmlns="http://www.w3.org/2000/svg"></svg>
+<svg id="decor-right" xmlns="http://www.w3.org/2000/svg"></svg>
+
+<canvas id="c"></canvas>
+<div id="dropzone"></div>
+<div id="btnbar">
+  <button class="btn" id="btnL" aria-label="Left">&#x21E6;</button>
+  <button class="btn" id="btnR2" aria-label="Rotate">&#x21BB;</button>
+  <button class="btn" id="btnR" aria-label="Right">&#x21E8;</button>
+</div>
+
+<div id="overlay" style="display:none;">
+  <h2 id="ovTitle"></h2>
+  <p   id="ovSub"></p>
+</div>
+
+<script>
+'use strict';
+
+// ─── CONSTANTS ────────────────────────────────────────────────────────────────
+const COLS = 10, ROWS = 20, BTN_ROWS = 4, DROP_ROWS = 4;
+const COLORS = [
+  null,
+  '#00d4d4', // I (cyan)
+  '#2a6df4', // J (blue)
+  '#ff8f1c', // L (orange)
+  '#f5ca1a', // O (yellow)
+  '#32d64a', // S (green)
+  '#b83ffa', // T (purple)
+  '#f03a47'  // Z (red)
+];
+
+const PIECES = [
+  null,
+  [[1,1,1,1]],                          // I
+  [[2,0,0],[2,2,2]],                    // J
+  [[0,0,3],[3,3,3]],                    // L
+  [[4,4],[4,4]],                        // O
+  [[0,5,5],[5,5,0]],                    // S
+  [[0,6,0],[6,6,6]],                    // T
+  [[7,7,0],[0,7,7]],                    // Z
+];
+
+// ─── DOM & LAYOUT ─────────────────────────────────────────────────────────────
+let BLOCK, canvasLeft, btnSide, gap, dropFontSize, scoreFontSize;
+const canvas  = document.getElementById('c');
+const ctx     = canvas.getContext('2d');
+const dropEl  = document.getElementById('dropzone');
+const btnbar  = document.getElementById('btnbar');
+const overlay = document.getElementById('overlay');
+const ovTitle = document.getElementById('ovTitle');
+const ovSub   = document.getElementById('ovSub');
+const svgL    = document.getElementById('decor-left');
+const svgR    = document.getElementById('decor-right');
+
+function layout() {
+  const vw = window.innerWidth, vh = window.innerHeight;
+  BLOCK      = Math.floor(vh / (ROWS + BTN_ROWS));
+  btnSide    = 4 * BLOCK;
+  const cw   = COLS  * BLOCK;
+  const ch   = ROWS  * BLOCK;
+  canvasLeft = Math.floor((vw - cw) / 2);
+
+  canvas.width  = cw;
+  canvas.height = ch;
+  canvas.style.left   = canvasLeft + 'px';
+  canvas.style.width  = cw + 'px';
+  canvas.style.height = ch + 'px';
+
+  gap = Math.floor((vw - 3 * btnSide) / 4);
+  const barH = btnSide;
+  btnbar.style.height = barH + 'px';
+  btnbar.style.gap    = gap + 'px';
+  btnbar.style.paddingLeft  = gap + 'px';
+  btnbar.style.paddingRight = gap + 'px';
+
+  const fs = Math.round(btnSide * 0.5 * 1.33);
+  document.querySelectorAll('.btn').forEach(b => {
+    b.style.width        = btnSide + 'px';
+    b.style.height       = btnSide + 'px';
+    b.style.fontSize     = fs + 'px';
+    b.style.paddingTop   = '0';
+    b.style.paddingBottom = Math.round(fs * 0.5) + 'px';
+  });
+
+  // Nudge rotate button downwards slightly for visual optical alignment
+  const rot = document.getElementById('btnR2');
+  const nudge = Math.round(fs * 0.08);
+  rot.style.paddingTop    = nudge + 'px';
+  rot.style.paddingBottom = (Math.round(fs * 0.5) - nudge) + 'px';
+
+  // Drop zone strip (overlapping bottom 4 rows of canvas)
+  dropEl.style.left   = gap + 'px';
+  dropEl.style.right  = gap + 'px';
+  dropEl.style.height = (DROP_ROWS * BLOCK) + 'px';
+  dropEl.style.bottom = barH + 'px';
+  dropFontSize = Math.round(DROP_ROWS * BLOCK * 0.55);
+  dropEl.style.fontSize = dropFontSize + 'px';
+  dropEl.textContent = '⇩';
+
+  // Overlay
+  overlay.style.left   = canvasLeft + 'px';
+  overlay.style.top    = '0px';
+  overlay.style.width  = cw + 'px';
+  overlay.style.height = ch + 'px';
+
+  scoreFontSize = Math.max(10, Math.round(BLOCK * 0.55));
+
+  // Decorative side gutters
+  const gutter = Math.max(0, canvasLeft);
+  svgL.style.width  = gutter + 'px';
+  svgL.style.height = vh + 'px';
+  svgR.style.width  = gutter + 'px';
+  svgR.style.height = vh + 'px';
+  svgR.style.right  = '0px';
+
+  drawSwedishDecorations(svgL, gutter, vh, 42, false);
+  drawSwedishDecorations(svgR, gutter, vh, 89, true);
+}
+
+// ─── SWEDISH WINTER DECORATIONS (CLOUDS, DALA HORSE, FLAGS) ───────────────────
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+function drawSwedishDecorations(svgEl, w, h, seed, isRight) {
+  while (svgEl.firstChild) svgEl.removeChild(svgEl.firstChild);
+  if (w < 12) return;
+
+  let s = seed;
+  function rnd() {
+    s = (s * 16807 + 0) % 2147483647;
+    return (s - 1) / 2147483646;
+  }
+
+  // Draw background snow drift particles
+  const snowCount = Math.max(16, Math.floor((w * h) / 1200));
+  for (let i = 0; i < snowCount; i++) {
+    const sx = rnd() * w;
+    const sy = rnd() * h;
+    const sr = 1 + rnd() * 2.2;
+    const op = 0.25 + rnd() * 0.55;
+    const circle = document.createElementNS(SVG_NS, 'circle');
+    circle.setAttribute('cx', sx.toFixed(1));
+    circle.setAttribute('cy', sy.toFixed(1));
+    circle.setAttribute('r', sr.toFixed(1));
+    circle.setAttribute('fill', '#ffffff');
+    circle.setAttribute('opacity', op.toFixed(2));
+    svgEl.appendChild(circle);
+  }
+
+  // Calculate target item sizes based on gutter width
+  const maxItemW = Math.min(w * 0.85, 75);
+  const minItemW = Math.min(w * 0.75, 45);
+
+  // Divide height into sections for decorative motifs
+  const totalSlots = Math.max(4, Math.floor(h / 140));
+  const slotHeight = h / totalSlots;
+
+  for (let i = 0; i < totalSlots; i++) {
+    const slotY = i * slotHeight + slotHeight * 0.15;
+    const motifType = (i + (isRight ? 1 : 0)) % 3; // 0 = Snowy Cloud, 1 = Swedish Flag, 2 = Dala Horse
+    const itemW = minItemW + rnd() * (maxItemW - minItemW);
+    const itemX = (w - itemW) * (0.2 + rnd() * 0.6);
+    const itemY = slotY + rnd() * (slotHeight * 0.2);
+
+    const g = document.createElementNS(SVG_NS, 'g');
+    g.setAttribute('transform', `translate(${itemX.toFixed(1)}, ${itemY.toFixed(1)})`);
+
+    if (motifType === 0) {
+      // ☁ Snowy Cloud with falling snowflakes
+      drawSnowCloud(g, itemW, rnd);
+    } else if (motifType === 1) {
+      // 🇸🇪 Swedish Flag
+      drawSwedishFlag(g, itemW, rnd, isRight);
+    } else {
+      // 🐴 Dala Horse (Dalahäst)
+      drawDalaHorse(g, itemW, rnd, isRight);
+    }
+
+    svgEl.appendChild(g);
+  }
+}
+
+// 1. Snowy Cloud SVG Component
+function drawSnowCloud(parentG, width, rnd) {
+  const height = width * 0.58;
+  const cloudG = document.createElementNS(SVG_NS, 'g');
+
+  // Cloud path composed of fluffy lobes
+  const cloud = document.createElementNS(SVG_NS, 'path');
+  const d = `M ${width * 0.2} ${height * 0.8}
+             Q ${width * 0.05} ${height * 0.8} ${width * 0.08} ${height * 0.55}
+             Q ${width * 0.02} ${height * 0.3} ${width * 0.25} ${height * 0.25}
+             Q ${width * 0.35} ${height * 0.05} ${width * 0.6} ${height * 0.12}
+             Q ${width * 0.82} ${height * 0.08} ${width * 0.88} ${height * 0.38}
+             Q ${width * 1.02} ${height * 0.55} ${width * 0.9} ${height * 0.8}
+             Z`;
+  cloud.setAttribute('d', d);
+  cloud.setAttribute('fill', '#e2e8f0');
+  cloud.setAttribute('opacity', '0.85');
+
+  // Top highlight on cloud
+  const highlight = document.createElementNS(SVG_NS, 'path');
+  const hd = `M ${width * 0.25} ${height * 0.28}
+              Q ${width * 0.35} ${height * 0.1} ${width * 0.58} ${height * 0.16}
+              Q ${width * 0.78} ${height * 0.12} ${width * 0.84} ${height * 0.38}
+              Q ${width * 0.6} ${height * 0.28} ${width * 0.25} ${height * 0.28} Z`;
+  highlight.setAttribute('d', hd);
+  highlight.setAttribute('fill', '#ffffff');
+  highlight.setAttribute('opacity', '0.95');
+
+  cloudG.appendChild(cloud);
+  cloudG.appendChild(highlight);
+
+  // Little snow flurries underneath cloud
+  const drops = 3 + Math.floor(rnd() * 3);
+  for (let k = 0; k < drops; k++) {
+    const fx = width * 0.18 + (width * 0.64 * (k + 0.5) / drops);
+    const fy = height * 0.95 + rnd() * 14;
+    const fr = 1.2 + rnd() * 1.5;
+    const flake = document.createElementNS(SVG_NS, 'circle');
+    flake.setAttribute('cx', fx.toFixed(1));
+    flake.setAttribute('cy', fy.toFixed(1));
+    flake.setAttribute('r', fr.toFixed(1));
+    flake.setAttribute('fill', '#ffffff');
+    flake.setAttribute('opacity', (0.6 + rnd() * 0.4).toFixed(2));
+    cloudG.appendChild(flake);
+  }
+
+  parentG.appendChild(cloudG);
+}
+
+// 2. Swedish Flag SVG Component
+function drawSwedishFlag(parentG, width, rnd, isRight) {
+  const height = width * 0.625; // 5:8 ratio
+  const flagG = document.createElementNS(SVG_NS, 'g');
+
+  const tilt = (rnd() * 12 - 6) * (isRight ? -1 : 1);
+  flagG.setAttribute('transform', `rotate(${tilt.toFixed(1)}, ${width / 2}, ${height / 2})`);
+
+  // Flag pole
+  const pole = document.createElementNS(SVG_NS, 'rect');
+  pole.setAttribute('x', '-3');
+  pole.setAttribute('y', '-4');
+  pole.setAttribute('width', '3');
+  pole.setAttribute('height', height + 10);
+  pole.setAttribute('rx', '1.5');
+  pole.setAttribute('fill', '#94a3b8');
+  flagG.appendChild(pole);
+
+  // Pole top finial
+  const finial = document.createElementNS(SVG_NS, 'circle');
+  finial.setAttribute('cx', '-1.5');
+  finial.setAttribute('cy', '-5');
+  finial.setAttribute('r', '2.5');
+  finial.setAttribute('fill', '#facc15');
+  flagG.appendChild(finial);
+
+  // Flag background (Swedish Blue #005293 / #006aa7)
+  const bg = document.createElementNS(SVG_NS, 'rect');
+  bg.setAttribute('x', '0');
+  bg.setAttribute('y', '0');
+  bg.setAttribute('width', width);
+  bg.setAttribute('height', height);
+  bg.setAttribute('rx', '2');
+  bg.setAttribute('fill', '#005b99');
+  bg.setAttribute('stroke', 'rgba(255,255,255,0.2)');
+  bg.setAttribute('stroke-width', '0.5');
+  flagG.appendChild(bg);
+
+  // Yellow Cross (Swedish Gold #fecc00 / #ffcd00)
+  // Standard Swedish flag cross proportions: 5:2:9 horizontally, 4:2:4 vertically
+  const crossW = width * 0.14;
+  const crossX = width * 0.31;
+  const crossH = height * 0.20;
+  const crossY = (height - crossH) / 2;
+
+  // Vertical yellow bar
+  const vBar = document.createElementNS(SVG_NS, 'rect');
+  vBar.setAttribute('x', crossX);
+  vBar.setAttribute('y', '0');
+  vBar.setAttribute('width', crossW);
+  vBar.setAttribute('height', height);
+  vBar.setAttribute('fill', '#fecb00');
+  flagG.appendChild(vBar);
+
+  // Horizontal yellow bar
+  const hBar = document.createElementNS(SVG_NS, 'rect');
+  hBar.setAttribute('x', '0');
+  hBar.setAttribute('y', crossY);
+  hBar.setAttribute('width', width);
+  hBar.setAttribute('height', crossH);
+  hBar.setAttribute('fill', '#fecb00');
+  flagG.appendChild(hBar);
+
+  parentG.appendChild(flagG);
+}
+
+// 3. Dala Horse (Dalahäst) SVG Component
+function drawDalaHorse(parentG, width, rnd, isRight) {
+  const height = width * 0.95;
+  const horseG = document.createElementNS(SVG_NS, 'g');
+
+  const flip = isRight ? -1 : 1;
+  const scaleX = (width / 100) * flip;
+  const scaleY = height / 100;
+  const transX = isRight ? width : 0;
+  horseG.setAttribute('transform', `translate(${transX}, 0) scale(${scaleX.toFixed(3)}, ${scaleY.toFixed(3)})`);
+
+  // Classic Dala horse silhouette (Falun Red #c92a2a)
+  const body = document.createElementNS(SVG_NS, 'path');
+  const dBody = `M 18 36
+                 L 22 14
+                 L 27 10
+                 L 30 15
+                 L 38 12
+                 Q 44 22 46 38
+                 L 75 38
+                 Q 85 40 88 50
+                 L 88 88
+                 L 76 88
+                 L 74 65
+                 L 58 65
+                 L 54 88
+                 L 42 88
+                 L 45 64
+                 L 34 64
+                 L 30 88
+                 L 18 88
+                 L 22 56
+                 Q 14 50 12 40
+                 Z`;
+  body.setAttribute('d', dBody);
+  body.setAttribute('fill', '#cf2a27');
+  body.setAttribute('stroke', '#a61e1b');
+  body.setAttribute('stroke-width', '1.5');
+  horseG.appendChild(body);
+
+  // White muzzle & ear details
+  const muzzle = document.createElementNS(SVG_NS, 'path');
+  muzzle.setAttribute('d', 'M 14 36 L 20 22 L 26 26 L 19 40 Z');
+  muzzle.setAttribute('fill', '#ffffff');
+  muzzle.setAttribute('opacity', '0.9');
+  horseG.appendChild(muzzle);
+
+  // Traditional Kurbits Saddle & Harness Decorations (White, Yellow, Blue, Green)
+  // Mane accents (white & blue dots/strokes)
+  const mane = document.createElementNS(SVG_NS, 'path');
+  mane.setAttribute('d', 'M 29 16 Q 37 14 44 26 Q 47 34 47 40');
+  mane.setAttribute('fill', 'none');
+  mane.setAttribute('stroke', '#ffffff');
+  mane.setAttribute('stroke-width', '3');
+  mane.setAttribute('stroke-linecap', 'round');
+  horseG.appendChild(mane);
+
+  const maneTrim = document.createElementNS(SVG_NS, 'path');
+  maneTrim.setAttribute('d', 'M 32 18 Q 39 17 44 28');
+  maneTrim.setAttribute('fill', 'none');
+  maneTrim.setAttribute('stroke', '#1e40af');
+  maneTrim.setAttribute('stroke-width', '1.5');
+  horseG.appendChild(maneTrim);
+
+  // Saddle curve (White base)
+  const saddleBase = document.createElementNS(SVG_NS, 'path');
+  saddleBase.setAttribute('d', 'M 50 42 Q 62 48 74 42 Q 78 54 62 58 Q 48 54 50 42 Z');
+  saddleBase.setAttribute('fill', '#ffffff');
+  horseG.appendChild(saddleBase);
+
+  // Saddle inner flower / kurbits flourishes (Blue, Yellow, Green)
+  const saddleBlue = document.createElementNS(SVG_NS, 'path');
+  saddleBlue.setAttribute('d', 'M 54 45 Q 62 51 70 45 Q 67 53 62 54 Q 57 53 54 45 Z');
+  saddleBlue.setAttribute('fill', '#0284c7');
+  horseG.appendChild(saddleBlue);
+
+  const saddleYellow = document.createElementNS(SVG_NS, 'circle');
+  saddleYellow.setAttribute('cx', '62');
+  saddleYellow.setAttribute('cy', '48');
+  saddleYellow.setAttribute('r', '3');
+  saddleYellow.setAttribute('fill', '#facc15');
+  horseG.appendChild(saddleYellow);
+
+  // Harness chest loop
+  const harness = document.createElementNS(SVG_NS, 'path');
+  harness.setAttribute('d', 'M 22 46 Q 32 54 46 44');
+  harness.setAttribute('fill', 'none');
+  harness.setAttribute('stroke', '#ffffff');
+  harness.setAttribute('stroke-width', '2.5');
+  horseG.appendChild(harness);
+
+  const harnessDot = document.createElementNS(SVG_NS, 'circle');
+  harnessDot.setAttribute('cx', '34');
+  harnessDot.setAttribute('cy', '50');
+  harnessDot.setAttribute('r', '2');
+  harnessDot.setAttribute('fill', '#22c55e');
+  horseG.appendChild(harnessDot);
+
+  parentG.appendChild(horseG);
+}
+
+// ─── GAME STATE ───────────────────────────────────────────────────────────────
+let board, score, lines, level, piece, pieceX, pieceY, nextType;
+let gameOver = false, paused = false, running = false;
+let gameLoop = null;
+const BASE_INTERVAL = 800;
+
+function newBoard() {
+  board = Array.from({length: ROWS}, () => new Array(COLS).fill(0));
+}
+
+function randomType() {
+  return 1 + Math.floor(Math.random() * 7);
+}
+
+function startGame() {
+  newBoard();
+  score = 0;
+  lines = 0;
+  level = 1;
+  gameOver = false;
+  paused = false;
+  running = true;
+  nextType = randomType();
+  spawnPiece();
+  overlay.style.display = 'none';
+  clearInterval(gameLoop);
+  gameLoop = setInterval(tick, getInterval());
+  requestAnimationFrame(render);
+}
+
+function getInterval() {
+  return Math.max(100, BASE_INTERVAL - (level - 1) * 70);
+}
+
+function spawnPiece() {
+  const type = nextType;
+  nextType = randomType();
+  piece  = PIECES[type].map(r => [...r]);
+  pieceX = Math.floor((COLS - piece[0].length) / 2);
+  pieceY = 0;
+  if (!canPlace(piece, pieceX, pieceY)) {
+    endGame();
+  }
+}
+
+function canPlace(shape, ox, oy) {
+  for (let r = 0; r < shape.length; r++) {
+    for (let c = 0; c < shape[r].length; c++) {
+      if (shape[r][c]) {
+        const nx = ox + c, ny = oy + r;
+        if (nx < 0 || nx >= COLS || ny >= ROWS) return false;
+        if (ny >= 0 && board[ny][nx]) return false;
+      }
+    }
+  }
+  return true;
+}
+
+function rotateCW(shape) {
+  const rows = shape.length, cols = shape[0].length;
+  return Array.from({length: cols}, (_, c) =>
+    Array.from({length: rows}, (_, r) => shape[rows - 1 - r][c])
+  );
+}
+
+function merge() {
+  for (let r = 0; r < piece.length; r++) {
+    for (let c = 0; c < piece[r].length; c++) {
+      if (piece[r][c] && pieceY + r >= 0) {
+        board[pieceY + r][pieceX + c] = piece[r][c];
+      }
+    }
+  }
+}
+
+function clearLines() {
+  let cleared = 0;
+  for (let r = ROWS - 1; r >= 0; r--) {
+    if (board[r].every(v => v !== 0)) {
+      board.splice(r, 1);
+      board.unshift(new Array(COLS).fill(0));
+      cleared++;
+      r++;
+    }
+  }
+  if (cleared > 0) {
+    const pts = [0, 100, 300, 500, 800];
+    score += (pts[cleared] || 800) * level;
+    lines += cleared;
+    level = Math.floor(lines / 10) + 1;
+    clearInterval(gameLoop);
+    gameLoop = setInterval(tick, getInterval());
+  }
+}
+
+function tick() {
+  if (!running || paused || gameOver) return;
+  if (canPlace(piece, pieceX, pieceY + 1)) {
+    pieceY++;
+  } else {
+    merge();
+    clearLines();
+    spawnPiece();
+  }
+}
+
+function endGame() {
+  gameOver = true;
+  running = false;
+  clearInterval(gameLoop);
+  ovTitle.textContent = 'GAME OVER';
+  ovSub.textContent   = `Score: ${score}  —  Tap to restart`;
+  overlay.style.display = 'flex';
+}
+
+function togglePause() {
+  if (gameOver) return;
+  paused = !paused;
+  if (paused) {
+    ovTitle.textContent = 'PAUSED';
+    ovSub.textContent   = 'Tap anywhere to resume';
+    overlay.style.display = 'flex';
+  } else {
+    overlay.style.display = 'none';
+  }
+}
+
+function ghostY() {
+  let gy = pieceY;
+  while (canPlace(piece, pieceX, gy + 1)) gy++;
+  return gy;
+}
+
+// ─── RENDERING ────────────────────────────────────────────────────────────────
+function render() {
+  requestAnimationFrame(render);
+  if (!running && !gameOver) return;
+  const cw = COLS * BLOCK, ch = ROWS * BLOCK;
+
+  // 1. Background
+  ctx.fillStyle = '#0d0d1a';
+  ctx.fillRect(0, 0, cw, ch);
+
+  // 2. Subtle grid lines
+  ctx.strokeStyle = 'rgba(255,255,255,0.035)';
+  ctx.lineWidth = 1;
+  for (let c = 1; c < COLS; c++) {
+    ctx.beginPath();
+    ctx.moveTo(c * BLOCK, 0);
+    ctx.lineTo(c * BLOCK, ch);
+    ctx.stroke();
+  }
+  for (let r = 1; r < ROWS; r++) {
+    ctx.beginPath();
+    ctx.moveTo(0, r * BLOCK);
+    ctx.lineTo(cw, r * BLOCK);
+    ctx.stroke();
+  }
+
+  // 3. Border ticks (marks the no-move side zone)
+  const tickW = Math.round(BLOCK * 0.22);
+  const tickH = Math.round(BLOCK * 0.35);
+  ctx.fillStyle = 'rgba(160,160,220,0.18)';
+  for (let r = 0; r < ROWS; r++) {
+    ctx.fillRect(0, r * BLOCK, tickW, tickH);
+    ctx.fillRect(cw - tickW, r * BLOCK, tickW, tickH);
+  }
+
+  // 4. Pause hint "II" (visible in upper area when unpaused)
+  if (!paused && !gameOver) {
+    ctx.save();
+    ctx.fillStyle    = 'rgba(200,200,200,0.22)';
+    ctx.font         = `bold ${Math.round(BLOCK * 16 * 0.127)}px system-ui, sans-serif`;
+    ctx.textAlign    = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('II', cw / 2, BLOCK * 8);
+    ctx.restore();
+  }
+
+  // 5. Locked blocks on board
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      const v = board[r][c];
+      if (v) drawBlock(c, r, COLORS[v], 1);
+    }
+  }
+
+  // 6. Ghost piece
+  if (!gameOver && piece) {
+    const gy = ghostY();
+    for (let r = 0; r < piece.length; r++) {
+      for (let c = 0; c < piece[r].length; c++) {
+        if (piece[r][c]) {
+          drawBlockGhost(pieceX + c, gy + r, COLORS[piece[r][c]]);
+        }
+      }
+    }
+  }
+
+  // 7. Active piece
+  if (!gameOver && piece) {
+    for (let r = 0; r < piece.length; r++) {
+      for (let c = 0; c < piece[r].length; c++) {
+        if (piece[r][c]) {
+          drawBlock(pieceX + c, pieceY + r, COLORS[piece[r][c]], 1);
+        }
+      }
+    }
+  }
+
+  // 8. Score overlay in row 0
+  ctx.save();
+  ctx.fillStyle    = 'rgba(210,210,210,0.70)';
+  ctx.font         = `bold ${scoreFontSize}px system-ui, sans-serif`;
+  ctx.textAlign    = 'center';
+  ctx.textBaseline = 'top';
+  ctx.fillText(`SCORE  ${score}`, cw / 2, Math.round(BLOCK * 0.22));
+  ctx.restore();
+}
+
+function drawBlock(cx, cy, color, alpha) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle   = color;
+  ctx.fillRect(cx * BLOCK + 1, cy * BLOCK + 1, BLOCK - 2, BLOCK - 2);
+  // 15% white top highlight strip
+  ctx.fillStyle = 'rgba(255,255,255,0.18)';
+  ctx.fillRect(cx * BLOCK + 1, cy * BLOCK + 1, BLOCK - 2, Math.ceil((BLOCK - 2) * 0.15));
+  ctx.restore();
+}
+
+function drawBlockGhost(cx, cy, color) {
+  ctx.save();
+  ctx.globalAlpha = 0.18;
+  ctx.fillStyle   = color;
+  ctx.fillRect(cx * BLOCK + 1, cy * BLOCK + 1, BLOCK - 2, BLOCK - 2);
+  ctx.restore();
+}
+
+// ─── KEYBOARD CONTROLS ────────────────────────────────────────────────────────
+document.addEventListener('keydown', e => {
+  if (!running && !gameOver) return;
+  switch (e.key) {
+    case 'ArrowLeft':
+      tryMove(-1);
+      break;
+    case 'ArrowRight':
+      tryMove(1);
+      break;
+    case 'ArrowUp':
+    case 'x':
+    case 'X':
+    case 'z':
+    case 'Z':
+      tryRotate();
+      break;
+    case 'ArrowDown':
+      if (!paused && !gameOver) {
+        if (canPlace(piece, pieceX, pieceY + 1)) {
+          pieceY++;
+        } else {
+          merge();
+          clearLines();
+          spawnPiece();
+        }
+      }
+      break;
+    case ' ':
+      hardDrop();
+      break;
+    case 'p':
+    case 'P':
+      togglePause();
+      break;
+  }
+});
+
+function tryMove(dx) {
+  if (paused || gameOver || !running) return;
+  if (canPlace(piece, pieceX + dx, pieceY)) {
+    pieceX += dx;
+  }
+}
+
+function tryRotate() {
+  if (paused || gameOver || !running) return;
+  const rot = rotateCW(piece);
+  for (const kick of [0, -1, 1, -2, 2]) {
+    if (canPlace(rot, pieceX + kick, pieceY)) {
+      piece = rot;
+      pieceX += kick;
+      break;
+    }
+  }
+}
+
+function hardDrop() {
+  if (paused || gameOver || !running) return;
+  while (canPlace(piece, pieceX, pieceY + 1)) {
+    pieceY++;
+  }
+  merge();
+  clearLines();
+  spawnPiece();
+}
+
+// ─── TOUCH CONTROLS ───────────────────────────────────────────────────────────
+let softDropTimer = null;
+
+canvas.addEventListener('touchstart', e => {
+  e.preventDefault();
+  const touch = e.changedTouches[0];
+  const canvasRect = canvas.getBoundingClientRect();
+  const relY = touch.clientY - canvasRect.top;
+  const row  = Math.floor(relY / BLOCK);
+
+  if (gameOver) {
+    startGame();
+    return;
+  }
+
+  // Bottom 4 rows = Drop zone
+  if (row >= ROWS - DROP_ROWS) {
+    softDrop();
+    if (softDropTimer) clearInterval(softDropTimer);
+    softDropTimer = setInterval(softDrop, 100);
+  } else {
+    togglePause();
+  }
+}, {passive: false});
+
+canvas.addEventListener('touchend', e => {
+  e.preventDefault();
+  if (softDropTimer) {
+    clearInterval(softDropTimer);
+    softDropTimer = null;
+  }
+}, {passive: false});
+
+canvas.addEventListener('touchcancel', e => {
+  e.preventDefault();
+  if (softDropTimer) {
+    clearInterval(softDropTimer);
+    softDropTimer = null;
+  }
+}, {passive: false});
+
+function softDrop() {
+  if (paused || gameOver || !running) return;
+  if (canPlace(piece, pieceX, pieceY + 1)) {
+    pieceY++;
+  } else {
+    merge();
+    clearLines();
+    spawnPiece();
+  }
+}
+
+// ─── BUTTON CONTROLS (AUTO-REPEAT AT 120ms) ──────────────────────────────────
+function setupBtn(id, action) {
+  const btn = document.getElementById(id);
+  let timer = null;
+
+  function start(e) {
+    e.preventDefault();
+    btn.classList.add('active');
+    action();
+    if (timer) clearInterval(timer);
+    timer = setInterval(action, 120);
+  }
+
+  function stop(e) {
+    e.preventDefault();
+    btn.classList.remove('active');
+    if (timer) {
+      clearInterval(timer);
+      timer = null;
+    }
+  }
+
+  btn.addEventListener('touchstart', start, {passive: false});
+  btn.addEventListener('touchend',   stop,  {passive: false});
+  btn.addEventListener('touchcancel',stop,  {passive: false});
+  btn.addEventListener('mousedown',  start);
+  btn.addEventListener('mouseup',    stop);
+  btn.addEventListener('mouseleave', stop);
+}
+
+setupBtn('btnL',  () => tryMove(-1));
+setupBtn('btnR',  () => tryMove(1));
+setupBtn('btnR2', () => tryRotate());
+
+// ─── RESIZE LISTENER ──────────────────────────────────────────────────────────
+window.addEventListener('resize', () => {
+  layout();
+});
+
+// ─── INITIALIZATION ───────────────────────────────────────────────────────────
+layout();
+startGame();
+</script>
 </body>
 </html>
